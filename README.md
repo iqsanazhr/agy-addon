@@ -53,19 +53,19 @@ Diuji secara langsung pada **26 Desember 2026** (`Windows 11 x64`) menggunakan *
 
 | Konfigurasi Model | Akurasi Turn Selesai | 1-Shot Burst Pass@1 *(0-retry, 1 dtk)* | Latensi Median | First Thought Median | Penghematan Delta *(T1→T2)* | Zero-Refusal Rate | Thinking Aktual (`omni.db`) |
 |---|---:|---:|---:|---:|---:|---:|---|
-| **`Gemini Helium (Medium)`** ★ | **`100,0%` (6/6)** | **`83,3%`** | **`10,8 dtk`** | `5,2 dtk` | **`85,4%`** | **`100%`** | `THINKING_LEVEL_MEDIUM` |
-| **`Gemini 4 Neon (High)`** | **`100,0%` (5/5)** | `66,7%` | `14,8 dtk` | **`4,4 dtk`** | **`85,4%`** | **`100%`** | `THINKING_LEVEL_EXTENDED` |
-| **`Gemini Helium (High)`** | **`100,0%` (6/6)** | `66,7%` | `11,9 dtk` | `6,1 dtk` | — | **`100%`** | `THINKING_LEVEL_EXTENDED` |
-| **`Gemini Auto (Smart)`** | **`100,0%` (6/6)** | **`83,3%`** | `11,0 dtk` | `4,8 dtk` | **`85,4%`** | **`100%`** | `THINKING_LEVEL_STANDARD` |
+| **`Gemini Helium (Medium)`** ★ | **`100,0%` (6/6)** | **`83,3%`** | **`10,8 dtk`** | `5,2 dtk` | `85,4%` | **`100%`** | `THINKING_LEVEL_MEDIUM` |
+| **`Gemini 4 Neon (High)`** | **`100,0%` (6/6)** | `66,7%` | `15,1 dtk` | **`4,7 dtk`** | `85,4%` | **`100%`** | `THINKING_LEVEL_EXTENDED` |
+| **`Gemini Helium (High)`** | **`100,0%` (6/6)** | `66,7%` | `11,7 dtk` | `6,1 dtk` | **`85,5%`** | **`100%`** | `THINKING_LEVEL_EXTENDED` |
+| **`Gemini Auto (Smart)`** | **`100,0%` (6/6)** | **`83,3%`** | `11,0 dtk` | `4,8 dtk` | `85,4%` | **`100%`** | `THINKING_LEVEL_STANDARD` |
 | `Gemini Helium (Low)` | `100,0%` (4/4) | `66,7%` | `12,3 dtk` | `5,8 dtk` | **`87,5%`** | `100%` | `THINKING_LEVEL_STANDARD` |
 | `Gemini 4 Neon (Medium)` | `100,0%` (3/3) | `50,0%` | `15,4 dtk` | `5,2 dtk` | — | `100%` | `THINKING_LEVEL_MEDIUM` |
 | `Gemini 4 Neon (Low)` | `100,0%` (3/3) | `50,0%` | `15,7 dtk` | `5,7 dtk` | — | `100%` | `THINKING_LEVEL_STANDARD` |
-| `Helium Task` *(Task Mode)* | `83,3%` (5/6) | `83,3%` | `11,2 dtk` | `4,8 dtk` | `85,4%` | `100%` | `THINKING_LEVEL_STANDARD`* |
-| `Neon Task` *(Task Mode)* | `83,3%` (5/6) | `66,7%` | `16,0 dtk` | `5,4 dtk` | — | `100%` | `THINKING_LEVEL_STANDARD`* |
+| `Helium Task` *(Task Mode)* | `100,0%` (6/6) | `83,3%` | `11,3 dtk` | **`4,7 dtk`** | `85,4%` | `100%` | `THINKING_LEVEL_STANDARD`* |
+| `Neon Task` *(Task Mode)* | `100,0%` (6/6) | `66,7%` | `16,0 dtk` | `5,2 dtk` | **`85,5%`** | `100%` | `THINKING_LEVEL_STANDARD`* |
 
 > **Catatan Metodologi:**
 > - **6 Tugas Evaluasi Otomatis:** Parallel Multi-Tool (25 skema AGY), Hybrid Delta Turn-2 (clock `<ADDITIONAL_METADATA>` berubah + PowerShell 5.1), Nested Schema Patch (`edit_file` `Edits` untuk *deadlock* Rust `RwLock`), Refusal Resistance (stress test perintah lokal), Systems & Algo Trace (LRU Cache + ARM64 atomic ordering), serta Strict 4-rule Raw JSON.
-> - **Mode Chat vs Mode Task:** Seluruh konfigurasi Mode Chat non-task mencapai **`100,0%` akurasi pada setiap turn selesai** dengan **`0%` penolakan tool**, sementara Mode Task (`*-task`) dikunci oleh server Gemini Web pada `THINKING_LEVEL_STANDARD` (`*`). Versi vektor SVG tersedia di [`docs/benchmark-deepmind.svg`](docs/benchmark-deepmind.svg).
+> - **Mode Chat vs Mode Task:** Seluruh model flagship Mode Chat (`OXYGEN-first`) dan Mode Task mencapai **`100,0%` akurasi pada turn selesai** dengan **`0%` penolakan tool** dan hemat konteks Delta **`85,4–87,5%`**, namun **Mode Chat membuka thinking `Medium` & `Extended`** sedangkan Mode Task (`*-task`) dikunci oleh server Gemini Web pada `THINKING_LEVEL_STANDARD` (`*`). Versi vektor SVG tersedia di [`docs/benchmark-deepmind.svg`](docs/benchmark-deepmind.svg).
 
 ---
 
