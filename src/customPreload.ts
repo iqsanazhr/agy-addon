@@ -397,7 +397,10 @@ function bootCustomPreload(): void {
       .agy-omni-logo{display:inline-block;width:16px;height:16px;border-radius:4px;object-fit:contain;vertical-align:middle;flex-shrink:0;margin-right:6px}
       .agy-omni-quota-card{margin:16px 0;min-width:0}
       .agy-omni-quota-acc{margin-top:10px;border:1px solid var(--agy-border);border-radius:12px;background:var(--agy-card);overflow:hidden}
-      .agy-omni-quota-acc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;background:var(--agy-subtle);border-bottom:1px solid var(--agy-border)}
+      .agy-omni-quota-acc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap;padding:12px 16px;background:var(--agy-subtle);border-bottom:1px solid var(--agy-border);min-width:0}
+      .agy-omni-acc-name{font-size:13px;font-weight:600;color:var(--agy-fg-strong);min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .agy-omni-tier-badge{flex-shrink:0}
+      .agy-omni-badge-ok{color:var(--agy-ok)}.agy-omni-badge-accent{color:var(--agy-accent)}
       .agy-omni-limit-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 16px;border-top:1px solid var(--agy-border)}
       .agy-omni-limit-row:first-of-type{border-top:none}
       .agy-omni-limit-title{font-size:13px;font-weight:500;color:var(--agy-fg-strong)}
@@ -1605,6 +1608,41 @@ function bootCustomPreload(): void {
     row.append(left, right);
     parent.append(row);
   }
+  function formatOmniAccountName(label?: string, id?: string, maxLen = 28): { display: string; full: string } {
+    const full = String(label || id || 'Gemini Account').trim();
+    if (full.length <= maxLen) return { display: full, full };
+    const at = full.indexOf('@');
+    if (at > 0 && at < full.length - 1) {
+      const domain = full.slice(at);
+      const keepLocal = Math.max(4, maxLen - domain.length - 1);
+      if (keepLocal + 1 + domain.length <= maxLen) {
+        return { display: `${full.slice(0, keepLocal)}…${domain}`, full };
+      }
+    }
+    return { display: `${full.slice(0, Math.max(6, maxLen - 1)).trimEnd()}…`, full };
+  }
+  function normalizeOmniTier(
+    quotaTier?: string,
+    accountTier?: string,
+    fallbackLabel?: string,
+  ): 'Free' | 'Plus' | 'Pro' | 'Ultra' {
+    const matchExplicit = (value?: string): 'Free' | 'Plus' | 'Pro' | 'Ultra' | null => {
+      const s = String(value || '').trim().toLowerCase();
+      if (!s) return null;
+      if (s.includes('ultra') || s === 'ai_ultra') return 'Ultra';
+      if (s.includes('pro') || s === 'ai_pro' || s === 'advanced') return 'Pro';
+      if (s.includes('plus')) return 'Plus';
+      if (s.includes('free')) return 'Free';
+      return null;
+    };
+    const explicit = matchExplicit(quotaTier) || matchExplicit(accountTier);
+    if (explicit) return explicit;
+    const raw = String(quotaTier || accountTier || '').trim().toLowerCase();
+    if (raw === 'tier2' || raw === 'tier_2') return 'Ultra';
+    if (raw === 'tier1' || raw === 'tier_1') return matchExplicit(fallbackLabel) || 'Pro';
+    if (raw === 'tier0' || raw === 'tier_0' || raw === 'standard') return 'Free';
+    return matchExplicit(fallbackLabel) || 'Free';
+  }
   function populateOmniQuotaContainer(container: HTMLElement): void {
     const hasOmni = modelList.some(isOmniSwarmModel);
     container.hidden = !hasOmni;
@@ -1642,21 +1680,16 @@ function bootCustomPreload(): void {
       for (const acc of snap.accounts) {
         const card = element('div', 'agy-omni-quota-acc');
         const head = element('div', 'agy-omni-quota-acc-head');
-        const title = element('strong', '', acc.label || acc.id);
-        const badges = element('div');
-        badges.style.display = 'flex';
-        badges.style.gap = '6px';
-        badges.style.alignItems = 'center';
-        const tier = acc.realtime_quota?.subscription_tier || acc.tier;
-        if (tier) badges.append(element('span', 'agy-pool-badge', tier));
-        const accAge = formatSyncedAgo(acc.realtime_quota?.synced_at);
-        if (accAge) {
-          badges.append(element('span', 'agy-pool-badge', accAge));
-        }
-        if (acc.cooldown_remaining_secs && acc.cooldown_remaining_secs > 0) {
-          badges.append(element('span', 'agy-pool-badge agy-pool-disabled', `Cooldown ${acc.cooldown_remaining_secs}s`));
-        }
-        head.append(title, badges);
+        const { display, full } = formatOmniAccountName(acc.label, acc.id);
+        const title = element('strong', 'agy-omni-acc-name', display);
+        if (display !== full) title.title = full;
+        const tierLabel = normalizeOmniTier(acc.realtime_quota?.subscription_tier, acc.tier, acc.label);
+        const tierTone = tierLabel === 'Pro' || tierLabel === 'Ultra' ? 'ok' : tierLabel === 'Plus' ? 'accent' : 'neutral';
+        const badgeCls =
+          tierTone === 'neutral'
+            ? 'agy-pool-badge agy-omni-tier-badge'
+            : `agy-pool-badge agy-omni-badge-${tierTone} agy-omni-tier-badge`;
+        head.append(title, element('span', badgeCls, tierLabel));
         card.append(head);
         const rq = acc.realtime_quota;
         const hasWk = typeof rq?.weekly_pct === 'number';
