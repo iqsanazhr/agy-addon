@@ -156,6 +156,18 @@ describe('detectModelCapabilities', () => {
     });
     expect(result.isClaude).toBe(true);
   });
+
+  it('detects thinking and full output budget for OmniSwarm Neon/Helium custom models', () => {
+    for (const entry of [
+      { name: 'models/omniswarm-gemini-4-neon-high', externalModelName: 'gemini-4-neon', provider: 'custom' },
+      { name: 'models/omniswarm-gemini-helium-medium', externalModelName: 'gemini-helium', provider: 'custom' },
+    ]) {
+      const cap = detectModelCapabilities(entry);
+      expect(cap.isThinking).toBe(true);
+      expect(cap.supportsImages).toBe(true);
+      expect(cap.maxOutputTokens).toBe(32_768);
+    }
+  });
 });
 
 describe('detectModelCapabilitiesByName', () => {

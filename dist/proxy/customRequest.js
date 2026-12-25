@@ -451,7 +451,10 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                     counts.upstreamAttempts += 1;
                     const upstreamStartedAt = Date.now();
                     const isLoopbackHttp = url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
-                    if (isLoopbackHttp && url.port === '8081') {
+                    const isOmniSwarmLoopback = isLoopbackHttp &&
+                        (url.port === '8081' ||
+                            /omniswarm/i.test(`${model.name || ''} ${model.displayName || ''} ${model.description || ''}`));
+                    if (isOmniSwarmLoopback) {
                         const identity = originalBody.conversationId || originalBody.sessionId;
                         if (typeof identity === 'string' && identity.trim() && !headers['x-omni-session-id']) {
                             const scopeKey = `${identity.trim()}:${model.name}:${prepared.context.scope || 'root'}`;
