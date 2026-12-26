@@ -1,6 +1,10 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as http from 'http';
 import * as https from 'https';
 import { createHash, randomUUID } from 'crypto';
+import { ADDON_SETTINGS_FILE, isLoopbackHostname, readAddonSettings } from '../addonSettings';
 
 const loopbackHttpAgent = new http.Agent({
   keepAlive: true,
@@ -226,6 +230,8 @@ export async function runCustomModelRequest(
     overflowFrom?: string;
     /** The model the request asked for, such as a native picker ID (Diagnostics, #114). */
     requestedModel?: string;
+    /** Block all non-loopback outbound requests when Offline Mode is active. */
+    offlineMode?: boolean;
   } = {},
 ): Promise<void> {
   const resolveSubagent = (selector: string) =>
@@ -421,6 +427,18 @@ export async function runCustomModelRequest(
                   );
             url = new URL(target);
             if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported endpoint protocol');
+            const loadedOffline =
+              routing.offlineMode ??
+              readAddonSettings(fs, path.join(os.homedir(), '.gemini', 'antigravity', ADDON_SETTINGS_FILE)).offlineMode;
+            if (loadedOffline === true && !isLoopbackHostname(url.hostname)) {
+              throw new UpstreamError(
+                `Offline Mode is enabled: outbound non-loopback endpoint "${url.host}" is blocked. Switch to a local loopback model (127.0.0.1 / localhost) or disable Offline Mode.`,
+                503,
+                false,
+                0,
+                false,
+              );
+            }
             headers = registry.getProviderHeaders(model.provider, cloudCode ? '' : model.apiKey, format, model.apiUrl);
             if (accountLease) {
               url = new URL(googleAccountEndpoint(accountLease.account, model.apiUrl));
@@ -458,6 +476,7 @@ export async function runCustomModelRequest(
               headers[key] = value;
             }
           } catch (error) {
+            if (error instanceof UpstreamError) throw error;
             throw new UpstreamError(`Invalid model configuration: ${(error as Error).message}`, 400, false, 0, false);
           }
           counts.upstreamAttempts += 1;

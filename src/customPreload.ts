@@ -156,6 +156,10 @@ const storageAPI = {
   getPresets: (): Promise<ProviderPreset[]> => ipcRenderer.invoke('storage:get-provider-presets'),
   discoverModels: (params: Partial<CustomModelEntry>): Promise<DiscoveryResult> =>
     ipcRenderer.invoke('storage:discover-models', params),
+  getOfflineMode: (): Promise<{ ok?: boolean; offlineMode?: boolean; error?: string }> =>
+    ipcRenderer.invoke('storage:get-offline-mode'),
+  setOfflineMode: (offlineMode: boolean): Promise<{ ok?: boolean; offlineMode?: boolean; error?: string }> =>
+    ipcRenderer.invoke('storage:set-offline-mode', { offlineMode }),
 };
 
 function bootCustomPreload(): void {
@@ -3060,8 +3064,41 @@ function bootCustomPreload(): void {
       addModel.id = 'agy-add-model';
       header.append(element('h2', '', 'Custom Models'), addModel);
       const actions = element('div', 'agy-actions');
+      let offlineEnabled = false;
+      const offlineBtn = button(
+        'Offline mode: Off',
+        async () => {
+          const next = !offlineEnabled;
+          const res = await storageAPI.setOfflineMode(next);
+          if (res?.error) throw new Error(res.error);
+          offlineEnabled = Boolean(res?.offlineMode ?? next);
+          offlineBtn.textContent = offlineEnabled ? 'Offline mode: On (Local only)' : 'Offline mode: Off';
+          offlineBtn.setAttribute('aria-pressed', String(offlineEnabled));
+          const mainStatus = document.getElementById('agy-main-status');
+          if (mainStatus) {
+            setStatus(
+              mainStatus,
+              offlineEnabled
+                ? 'Offline Mode enabled — non-loopback cloud requests are blocked; only local models (127.0.0.1 / localhost) are served.'
+                : 'Offline Mode disabled — cloud and local models are both available.',
+            );
+          }
+        },
+      );
+      offlineBtn.id = 'agy-offline-mode-toggle';
+      offlineBtn.setAttribute('aria-pressed', 'false');
+      void storageAPI
+        .getOfflineMode()
+        .then((res) => {
+          if (!offlineBtn.isConnected) return;
+          offlineEnabled = Boolean(res?.offlineMode);
+          offlineBtn.textContent = offlineEnabled ? 'Offline mode: On (Local only)' : 'Offline mode: Off';
+          offlineBtn.setAttribute('aria-pressed', String(offlineEnabled));
+        })
+        .catch(() => {});
       actions.append(
         button('Discover local', discoverLocal),
+        offlineBtn,
         button('Import', () => openImportExport('import')),
         button('Export', () => openImportExport('export')),
         button('Remote gateway', openGateway),

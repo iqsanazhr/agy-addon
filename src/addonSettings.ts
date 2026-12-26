@@ -23,6 +23,25 @@ export interface AddonSettings {
   modelAliases: Record<string, string>;
   /** Saved name or `@` alias that takes native generation requests after a Google quota error. */
   nativeOverflowModel?: string;
+  /** Block all non-loopback outbound requests (Google Cloud Code & cloud APIs) for local-only models. */
+  offlineMode?: boolean;
+}
+
+/** True when a hostname points strictly to the local loopback interface. */
+export function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
+}
+
+/** True when a configured API URL targets a local loopback server (e.g. Ollama, LM Studio, llama.cpp). */
+export function isLoopbackApiUrl(rawUrl?: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return ['http:', 'https:'].includes(parsed.protocol) && isLoopbackHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
 }
 
 /** `@` followed by a letter or digit, then letters, digits, `.`, `_` or `-`. */
@@ -42,6 +61,7 @@ const KNOWN_KEYS = new Set([
   'subagentTypeMap',
   'modelAliases',
   'nativeOverflowModel',
+  'offlineMode',
 ]);
 
 export function defaultAddonSettings(): AddonSettings {
@@ -135,6 +155,10 @@ export function parseAddonSettings(text: string, warn: (message: string) => void
     const value = record.nativeOverflowModel;
     if (typeof value === 'string' && value.trim() && value.length <= 256) settings.nativeOverflowModel = value.trim();
     else warn(`nativeOverflowModel must be the saved name or @alias of a custom model; ignoring it`);
+  }
+  if (record.offlineMode !== undefined) {
+    if (typeof record.offlineMode === 'boolean') settings.offlineMode = record.offlineMode;
+    else warn(`offlineMode in ${ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
   }
   return settings;
 }
