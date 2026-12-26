@@ -4,6 +4,9 @@ Custom Model Manager, Local Proxy, Subagent Routing, dan integrasi **OmniSwarm**
 
 Dirancang agar Antigravity Desktop dapat menggunakan model lokal maupun gateway custom (seperti [OmniSwarm](https://github.com/iqsanazhr/omniswarm) di `http://127.0.0.1:8081/v1`, OpenRouter, OpenAI, Anthropic, Ollama, dll.) lengkap dengan *streaming*, *reasoning/thinking*, *tool calling*, *hybrid cursor sessions*, dan *subagent routing*.
 
+> [!WARNING]
+> **Peringatan Risiko &amp; Disclaimer (Tidak Resmi):** `agy-addon` adalah proyek open-source independen yang **tidak berafiliasi atau didukung oleh Google**. Jika digunakan bersama gateway sesi web seperti OmniSwarm (`gemini.google.com`), akses otomatis dapat melanggar Ketentuan Layanan (ToS) Google dan berisiko memicu pembatasan kuota, *soft-block*, atau suspensi akun. Gunakan atas risiko sendiri dengan akun sekunder — lihat [Risiko Penggunaan &amp; Disclaimer](#%EF%B8%8F-risiko-penggunaan--disclaimer-google-tos) di bawah.
+
 ---
 
 ## Fitur Utama
@@ -73,3 +76,24 @@ Diuji secara langsung pada **26 Desember 2026** (`Windows 11 x64`) menggunakan *
 ```powershell
 npm test
 ```
+
+---
+
+## ⚠️ Risiko Penggunaan &amp; Disclaimer (Google ToS)
+
+> **Disclaimer:** `agy-addon` merupakan proyek open-source independen untuk riset dan penggunaan pribadi, **bukan produk resmi Google**.
+
+### Risiko yang Perlu Dipahami
+- **Ketentuan Layanan (Google ToS):** Menghubungkan sesi web konsumen (`gemini.google.com`) secara terprogram melalui gateway web (seperti OmniSwarm) berada di luar penggunaan antarmuka web normal dan berpotensi melanggar ToS layanan konsumen Google.
+- **Deteksi Pola Perilaku Otomatis:** Meskipun koneksi jaringan melalui browser asli, beban kerja *agentic* (skema 25+ JSON tool, jeda antar-*turn* sangat rapat, *burst* paralel, serta rotasi multi-akun dari 1 IP/perangkat) tetap berbeda dari pola pemakaian manual manusia.
+- **Risiko Pembatasan / Suspensi Akun:** Penggunaan berbeban tinggi, *retry* agresif, atau berbagi cookie sesi dapat memicu *cooldown* sementara, penolakan respons (*soft-block*), hingga pembatasan atau penangguhan akun Google.
+- **Perubahan Protokol Upstream:** Endpoint internal web maupun format Antigravity Desktop dapat berubah sewaktu-waktu tanpa pemberitahuan.
+
+### Praktik Safeguard &amp; Alternatif Aman
+1. **Jangan Gunakan Akun Google Utama:** Gunakan akun sekunder khusus jika bereksperimen dengan gateway berbasis sesi web; jangan ikat akun yang menyimpan email/Drive penting.
+2. **Jaga Beban Tetap Konservatif:** Aktifkan `omniHybridCursor: true` untuk memangkas ukuran konteks Turn-2+ (~85%), batasi konkurensi (`1–2×`), dan hindari *burst* paralel atau *auto-retry* beruntun.
+3. **Jaga Kerahasiaan Kredensial:** Seluruh layanan lokal harus tetap di loopback (`127.0.0.1`); jangan pernah membagikan atau meng-commit `custom_models.json` berisi token/API key atau file cookie sesi.
+4. **Alternatif Patuh ToS &amp; Tanpa API Key Berbayar:**
+   - **Model Lokal (0 API Key, 0 Risiko ToS):** Hubungkan **Ollama** (`http://127.0.0.1:11434/v1`) atau **LM Studio** dengan model *open-weights* seperti `gemma4` atau `qwen3-coder:30b`.
+   - **OAuth Developer Resmi:** Gunakan jalur developer resmi berbasis OAuth seperti **Google Gemini CLI / Gemini Code Assist** sesuai kuota akun masing-masing.
+   - **API Resmi untuk Produksi:** Gunakan endpoint API resmi (**Google AI Studio / Vertex AI**, **OpenAI**, **Anthropic**, atau **OpenRouter**) untuk beban kerja komersial atau tim.
