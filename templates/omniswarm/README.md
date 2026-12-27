@@ -20,3 +20,7 @@ Template siap pakai untuk menghubungkan **Antigravity Add-Model** (`agy-addon`) 
    ```
 3. Salin `custom_models.template.json` menjadi `$env:USERPROFILE\.gemini\antigravity\custom_models.json`, lalu ganti semua `"YOUR_OMNISWARM_API_KEY"` dengan API key/secret token lokal OmniSwarm Anda (dari `%LOCALAPPDATA%\GeminiOmni\config.json` atau `secret-token.txt`).
 4. Jalankan **OmniSwarm** dan buka kembali **Antigravity**.
+
+## Catatan Penting Multi-Provider & Tooling (`Muse 1.3 Spark`)
+- **Tooling Agentic Penuh (baca/edit file, terminal, multi-tool):** Didukung penuh pada **Gemini (`Helium` / `Neon`)**, **Claude (`Sonnet 5.6` / `Haiku 5.5` / `Opus` / `Fable`)**, dan **OpenAI (`GPT-6` / `GPT-6 Mini`)**.
+- **Muse (`muse-1.3-spark` / Meta Hatch) — Chat, Kode Murni & JSON Saja:** Muse berjalan pada VM agen persisten Meta dengan guardrail *anti-tool-proxy* bawaan dan memori lintas-chat (`memory/*.md`), sehingga menolak mengeluarkan *tool-call* untuk agen eksternal. OmniSwarm secara otomatis melewati injeksi XML `<omni_call>` untuk `muse-*` agar memori Muse tetap bersih dan cepat dipakai untuk chat, penulisan, review kode, dan JSON biasa.
