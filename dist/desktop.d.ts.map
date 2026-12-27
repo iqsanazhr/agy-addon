@@ -1,1 +1,1 @@
-{"version":3,"file":"desktop.d.ts","sourceRoot":"","sources":["../src/desktop.ts"],"names":[],"mappings":"AAQA,wBAAgB,OAAO,CAAC,qBAAqB,EAAE,MAAM,MAAM,GAAG,IAAI,CAkDjE"}
+{"version":3,"file":"desktop.d.ts","sourceRoot":"","sources":["../src/desktop.ts"],"names":[],"mappings":"AASA;;;;GAIG;AACH,wBAAgB,oBAAoB,IAAI,OAAO,CA6B9C;AAID,wBAAgB,OAAO,CAAC,qBAAqB,EAAE,MAAM,MAAM,GAAG,IAAI,CAmDjE"}

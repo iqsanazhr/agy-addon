@@ -45,6 +45,8 @@ const readline = __importStar(require("readline"));
 const utils_1 = require("./utils");
 const languageServer_1 = require("./languageServer");
 const updater_1 = require("./updater");
+const addonSettings_1 = require("./addonSettings");
+const path = __importStar(require("path"));
 const constants_1 = require("./constants");
 const tray_1 = require("./tray");
 const storage_1 = require("./storage");
@@ -291,8 +293,14 @@ electron_1.app
             },
         ]);
     }
-    // Start checking for app updates.
-    (0, updater_1.initAutoUpdater)(HEADLESS);
+    // Start checking for app updates (skipped when Offline Mode is enabled).
+    const addonSettings = (0, addonSettings_1.readAddonSettings)(fs, path.join(electron_1.app.getPath('home'), '.gemini', 'antigravity', addonSettings_1.ADDON_SETTINGS_FILE));
+    if (!addonSettings.offlineMode) {
+        (0, updater_1.initAutoUpdater)(HEADLESS);
+    }
+    else {
+        main_1.default.info('[Main] Offline mode active: skipping auto-updater network check.');
+    }
     hasStartedMainApplication = true;
 })
     .catch(() => {

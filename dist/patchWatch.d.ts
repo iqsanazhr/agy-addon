@@ -28,7 +28,7 @@ export declare function headerHasPatch(header: string): boolean;
  * pacman hook that is about to re-apply the patch, does not cause a false notice.
  */
 export declare function watchPatchedArchive(options: PatchWatchOptions): void;
-/** Starts the watch for this Linux app's own app.asar. */
+/** Starts the watch for this app's own app.asar across Windows, macOS, and Linux. */
 export declare function startPatchWatch(): void;
 export {};
 //# sourceMappingURL=patchWatch.d.ts.map

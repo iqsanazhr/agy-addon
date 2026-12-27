@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MODEL_ALIAS = exports.SUBAGENT_TIERS = exports.ADDON_SETTINGS_FILE = void 0;
+exports.isLoopbackHostname = isLoopbackHostname;
+exports.isLoopbackApiUrl = isLoopbackApiUrl;
 exports.defaultAddonSettings = defaultAddonSettings;
 exports.parseAddonSettings = parseAddonSettings;
 exports.readAddonSettings = readAddonSettings;
@@ -12,6 +14,23 @@ exports.readAddonSettings = readAddonSettings;
  */
 exports.ADDON_SETTINGS_FILE = 'addon_settings.json';
 exports.SUBAGENT_TIERS = ['inherit', 'flash_lite', 'flash', 'pro'];
+/** True when a hostname points strictly to the local loopback interface. */
+function isLoopbackHostname(hostname) {
+    const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+    return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
+}
+/** True when a configured API URL targets a local loopback server (e.g. Ollama, LM Studio, llama.cpp). */
+function isLoopbackApiUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string')
+        return false;
+    try {
+        const parsed = new URL(rawUrl.trim());
+        return ['http:', 'https:'].includes(parsed.protocol) && isLoopbackHostname(parsed.hostname);
+    }
+    catch {
+        return false;
+    }
+}
 /** `@` followed by a letter or digit, then letters, digits, `.`, `_` or `-`. */
 exports.MODEL_ALIAS = /^@[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** A subagent type name such as `browser`, or `*` as a wildcard default for all subagent types. */
@@ -22,6 +41,8 @@ const KNOWN_KEYS = new Set([
     'subagentTypeMap',
     'modelAliases',
     'nativeOverflowModel',
+    'offlineMode',
+    'blockAutoUpdate',
 ]);
 function defaultAddonSettings() {
     return { hiddenNativeModels: [], subagentTierMap: {}, subagentTypeMap: {}, modelAliases: {} };
@@ -131,6 +152,18 @@ function parseAddonSettings(text, warn = () => { }) {
             settings.nativeOverflowModel = value.trim();
         else
             warn(`nativeOverflowModel must be the saved name or @alias of a custom model; ignoring it`);
+    }
+    if (record.offlineMode !== undefined) {
+        if (typeof record.offlineMode === 'boolean')
+            settings.offlineMode = record.offlineMode;
+        else
+            warn(`offlineMode in ${exports.ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
+    }
+    if (record.blockAutoUpdate !== undefined) {
+        if (typeof record.blockAutoUpdate === 'boolean')
+            settings.blockAutoUpdate = record.blockAutoUpdate;
+        else
+            warn(`blockAutoUpdate in ${exports.ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
     }
     return settings;
 }

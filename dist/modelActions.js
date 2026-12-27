@@ -35,11 +35,14 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createModelActions = createModelActions;
 const diagnostics_1 = require("./diagnostics");
+const fs = __importStar(require("node:fs"));
 const path = __importStar(require("node:path"));
+const addonSettings_1 = require("./addonSettings");
+const modelStore_1 = require("./modelStore");
 const modelIdentity_1 = require("./modelIdentity");
 const modelUtils_1 = require("./proxy/modelUtils");
 const chatContext_1 = require("./chatContext");
-const modelStore_1 = require("./modelStore");
+const modelStore_2 = require("./modelStore");
 function createModelActions(manager) {
     return {
         'storage:get-custom-models': () => {
@@ -127,6 +130,28 @@ function createModelActions(manager) {
         'storage:get-diagnostics': diagnostics_1.getDiagnostics,
         'storage:clear-diagnostics': diagnostics_1.clearDiagnostics,
         'storage:get-chat-context-usage': (payload) => (0, chatContext_1.getContextInformation)(payload, path.dirname(manager.store.filename), manager.store.list()),
+        'storage:get-offline-mode': () => {
+            const settingsPath = path.join(path.dirname(manager.store.filename), addonSettings_1.ADDON_SETTINGS_FILE);
+            const settings = (0, addonSettings_1.readAddonSettings)(fs, settingsPath);
+            return { ok: true, success: true, offlineMode: Boolean(settings.offlineMode) };
+        },
+        'storage:set-offline-mode': (payload) => {
+            const rec = payload && typeof payload === 'object' ? payload : {};
+            const nextOffline = Boolean(rec.offlineMode ?? rec.enabled);
+            const settingsPath = path.join(path.dirname(manager.store.filename), addonSettings_1.ADDON_SETTINGS_FILE);
+            const existing = (0, addonSettings_1.readAddonSettings)(fs, settingsPath);
+            const merged = {
+                hiddenNativeModels: existing.hiddenNativeModels,
+                subagentTierMap: existing.subagentTierMap,
+                subagentTypeMap: existing.subagentTypeMap,
+                modelAliases: existing.modelAliases,
+                ...(existing.nativeOverflowModel ? { nativeOverflowModel: existing.nativeOverflowModel } : {}),
+                offlineMode: nextOffline,
+            };
+            const normalized = (0, addonSettings_1.parseAddonSettings)(JSON.stringify(merged));
+            (0, modelStore_1.writeJsonAtomic)(settingsPath, normalized);
+            return { ok: true, success: true, offlineMode: Boolean(normalized.offlineMode) };
+        },
         'storage:get-omniswarm-quota': async (payload) => {
             const opts = payload && typeof payload === 'object' ? payload : {};
             const forceRefresh = opts.refresh === true || opts.refresh === 1 || opts.refresh === '1';
@@ -156,7 +181,7 @@ function createModelActions(manager) {
                 return { ok: false, error: 'URL OmniSwarm tidak valid.' };
             }
             const headers = { Accept: 'application/json', 'Cache-Control': 'no-cache' };
-            const rawKey = (0, modelStore_1.decodeSecret)(target.apiKey, manager.store.codec);
+            const rawKey = (0, modelStore_2.decodeSecret)(target.apiKey, manager.store.codec);
             if (rawKey && rawKey !== 'none')
                 headers.Authorization = `Bearer ${rawKey}`;
             const quotaUrl = `${origin}/v1/quota${forceRefresh ? '?refresh=1' : ''}`;
@@ -192,6 +217,54 @@ function createModelActions(manager) {
                     error: err instanceof Error && err.name === 'AbortError'
                         ? 'Timeout menghubungi OmniSwarm.'
                         : 'OmniSwarm tidak berjalan atau tidak dapat dijangkau.',
+                };
+            }
+            finally {
+                clearTimeout(timer);
+            }
+        },
+        'storage:omniswarm-native-login': async (_, payload) => {
+            const opts = payload && typeof payload === 'object'
+                ? payload
+                : {};
+            const rawProv = typeof opts.provider === 'string' ? opts.provider.trim().toLowerCase() : 'gemini';
+            const provider = rawProv === 'openai' || rawProv === 'muse' ? rawProv : 'gemini';
+            const label = typeof opts.label === 'string' ? opts.label.trim() : '';
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 310000);
+            try {
+                const res = await fetch('http://127.0.0.1:8765/api/omni/native-login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({
+                        provider,
+                        new_account: true,
+                        ...(label ? { label } : {}),
+                    }),
+                    signal: controller.signal,
+                });
+                const data = (await res.json().catch(() => ({})));
+                if (!res.ok || !data.ok) {
+                    return {
+                        ok: false,
+                        provider,
+                        error: data.error || `Login ${provider.toUpperCase()} gagal (HTTP ${res.status}).`,
+                    };
+                }
+                return {
+                    ok: true,
+                    provider,
+                    account_id: data.account_id,
+                    tier: data.tier,
+                };
+            }
+            catch (err) {
+                return {
+                    ok: false,
+                    provider,
+                    error: err instanceof Error && err.name === 'AbortError'
+                        ? 'Timeout menunggu login browser.'
+                        : 'OmniSwarm (:8765) tidak berjalan atau tidak dapat dijangkau.',
                 };
             }
             finally {

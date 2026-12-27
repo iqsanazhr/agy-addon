@@ -187,5 +187,61 @@ export function createModelActions(
         clearTimeout(timer);
       }
     },
+    'storage:omniswarm-native-login': async (
+      _: unknown,
+      payload?: unknown,
+    ) => {
+      const opts =
+        payload && typeof payload === 'object'
+          ? (payload as { provider?: unknown; label?: unknown })
+          : {};
+      const rawProv = typeof opts.provider === 'string' ? opts.provider.trim().toLowerCase() : 'gemini';
+      const provider = rawProv === 'openai' || rawProv === 'muse' ? rawProv : 'gemini';
+      const label = typeof opts.label === 'string' ? opts.label.trim() : '';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 310000);
+      try {
+        const res = await fetch('http://127.0.0.1:8765/api/omni/native-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            provider,
+            new_account: true,
+            ...(label ? { label } : {}),
+          }),
+          signal: controller.signal,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          account_id?: string;
+          tier?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          return {
+            ok: false,
+            provider,
+            error: data.error || `Login ${provider.toUpperCase()} gagal (HTTP ${res.status}).`,
+          };
+        }
+        return {
+          ok: true,
+          provider,
+          account_id: data.account_id,
+          tier: data.tier,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          provider,
+          error:
+            err instanceof Error && err.name === 'AbortError'
+              ? 'Timeout menunggu login browser.'
+              : 'OmniSwarm (:8765) tidak berjalan atau tidak dapat dijangkau.',
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
   };
 }

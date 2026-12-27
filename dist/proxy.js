@@ -228,7 +228,11 @@ function matchCustomModel(models, ...selectors) {
     });
 }
 function customCloudCodeCatalog(upstream = {}) {
-    const models = loadCustomModels();
+    const settings = loadAddonSettings();
+    const allModels = loadCustomModels();
+    const models = settings.offlineMode
+        ? allModels.filter((model) => model.provider !== 'google-cloudcode' && (0, addonSettings_1.isLoopbackApiUrl)(model.apiUrl))
+        : allModels;
     const identities = modelIdentities(models, upstream);
     const labels = (0, modelCatalog_1.catalogDisplayNames)(models, upstream);
     logNativePickerModels(upstream, new Set([...identities.values()].map((identity) => identity.catalogId)));
@@ -508,6 +512,29 @@ function hasSubagentTool(body) {
 }
 /** Forward the native model catalog and add saved models; any upstream failure lists saved models only. */
 function forwardCloudCodeCatalog(req, res, body, targetUrl) {
+    if (loadAddonSettings().offlineMode) {
+        electron_log_1.default.info('[Proxy] Offline mode active: serving local loopback model catalog only (0 upstream requests).');
+        const catalog = customCloudCodeCatalog({
+            models: {},
+            agentModelSorts: [{ displayName: 'Recommended', groups: [{ modelIds: [] }] }],
+        });
+        const modelsMap = catalog.models && typeof catalog.models === 'object'
+            ? catalog.models
+            : {};
+        const modelKeys = Object.keys(modelsMap);
+        if (modelKeys.length > 0) {
+            catalog.defaultAgentModelId = modelKeys[0];
+            catalog.commandModelIds = modelKeys;
+            for (const key of modelKeys) {
+                if (modelsMap[key] && !modelsMap[key].quotaInfo) {
+                    modelsMap[key].quotaInfo = { remainingFraction: 1 };
+                }
+            }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(catalog));
+        return;
+    }
     const parsedUrl = new URL(req.url, targetUrl);
     const fwdHeaders = forwardingHeaders(req.headers);
     fwdHeaders['host'] = parsedUrl.host;
@@ -596,6 +623,12 @@ function optedInOrchestratorRoleIds() {
 }
 /** Forward `/v1internal:listExperiments` and append opted-in catalog IDs to `orchestrator-model-roles` only. */
 function forwardCloudCodeExperiments(req, res, body, targetUrl, roleIds) {
+    if (loadAddonSettings().offlineMode) {
+        const merged = (0, modelCatalog_1.mergeOrchestratorModelRoles)({ flags: [] }, roleIds);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(merged.payload));
+        return;
+    }
     const parsedUrl = new URL(req.url, targetUrl);
     const fwdHeaders = forwardingHeaders(req.headers);
     fwdHeaders['host'] = parsedUrl.host;
@@ -673,6 +706,36 @@ function forwardCloudCodeExperiments(req, res, body, targetUrl, roleIds) {
 }
 function proxyToGoogle(req, res, reqBody, nativeSubagent, native) {
     const generation = req.url.includes('generateContent') || req.url.includes('streamGenerateContent');
+    const isCountTokens = req.url.includes('countTokens');
+    // In Offline Mode:
+    // - Serve fast local token estimates for countTokens so context-window tracking & compaction stay 100% functional.
+    // - Redirect native internal harness requests (title gen, compaction, built-in subagents) to a local loopback
+    //   nativeOverflowModel when configured, otherwise block outbound cloud inference with 503.
+    // - Still allow Antigravity's startup session/plan check (loadCodeAssist) so startup never locks out.
+    if (loadAddonSettings().offlineMode) {
+        if (isCountTokens) {
+            const totalTokens = Math.max(1, Math.ceil(reqBody.length / 4));
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ totalTokens }));
+            return;
+        }
+        if (generation) {
+            if (native?.overflow?.run()) {
+                electron_log_1.default.info(`[Proxy] Offline mode redirected native harness request (${nativeModelLabel(native, req.url || '')}) to local loopback overflow model.`);
+                return;
+            }
+            electron_log_1.default.info(`[Proxy] Offline mode blocked outbound Google model request: ${req.url}`);
+            res.writeHead(503, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+                error: {
+                    code: 503,
+                    status: 'UNAVAILABLE',
+                    message: 'Offline Mode is enabled: outbound Google Cloud model requests are blocked. Select a local loopback model (e.g. Ollama / LM Studio) or disable Offline Mode in Settings.',
+                },
+            }));
+            return;
+        }
+    }
     const cloudCode = req.url.includes('v1internal') || req.url.includes('daily-cloudcode');
     if (!cloudCodeRouting || !cloudCode || !generation) {
         forwardToGoogle(req, res, reqBody, nativeSubagent, undefined, native);
@@ -1024,6 +1087,7 @@ function handleCustomModelRequest(res, model, body, isStream, options = {}) {
         subagentTypeMap: settings.subagentTypeMap,
         overflowFrom: options.overflowFrom,
         requestedModel: options.requestedModel,
+        offlineMode: settings.offlineMode,
     });
 }
 /** The native model name for Diagnostics, without parsing the request body. */
@@ -1047,6 +1111,10 @@ function nativeOverflow(customModels, from, start) {
             const model = (0, subagentModels_1.resolveConfiguredSubagentModel)(customModels, selector, settings.modelAliases);
             if (!model) {
                 electron_log_1.default.warn(`[Proxy] Native overflow model ${selector} is missing or disabled; returning Google's quota error.`);
+                return false;
+            }
+            if (settings.offlineMode && (model.provider === 'google-cloudcode' || !(0, addonSettings_1.isLoopbackApiUrl)(model.apiUrl))) {
+                electron_log_1.default.warn(`[Proxy] Offline mode skipped non-loopback overflow model ${model.name}.`);
                 return false;
             }
             electron_log_1.default.info(`[Proxy] Native overflow: ${native} hit a Google quota error; sending this request to ${model.name}.`);
@@ -1399,6 +1467,10 @@ function handleRequest(req, res) {
         // 1. Intercept /v1internal:fetchAvailableModels
         if (req.url.includes('/v1internal:fetchAvailableModels')) {
             electron_log_1.default.info('[Proxy] Intercepting fetchAvailableModels request');
+            if (loadAddonSettings().offlineMode) {
+                forwardCloudCodeCatalog(req, res, fullBody, 'https://daily-cloudcode-pa.googleapis.com');
+                return;
+            }
             const routing = cloudCodeRouting;
             if (!routing) {
                 forwardCloudCodeCatalog(req, res, fullBody, 'https://daily-cloudcode-pa.googleapis.com');
@@ -1423,6 +1495,10 @@ function handleRequest(req, res) {
         // 1b. Intercept /v1internal:listExperiments when at least one enabled model opts into nativeRoles
         if (req.url.includes('/v1internal:listExperiments')) {
             const roleIds = optedInOrchestratorRoleIds();
+            if (loadAddonSettings().offlineMode) {
+                forwardCloudCodeExperiments(req, res, fullBody, 'https://daily-cloudcode-pa.googleapis.com', roleIds);
+                return;
+            }
             if (roleIds.orchestrators.length > 0 || roleIds.executors.length > 0) {
                 electron_log_1.default.info('[Proxy] Intercepting listExperiments request for opted-in Orchestrator/Executor roles');
                 const routing = cloudCodeRouting;
@@ -1448,6 +1524,21 @@ function handleRequest(req, res) {
         // 2. Intercept /v1beta/models or /v1/models list request
         if (req.method === 'GET' && (req.url.endsWith('/models') || req.url.includes('/models?'))) {
             electron_log_1.default.info('[Proxy] Intercepting models list request');
+            if (loadAddonSettings().offlineMode) {
+                const localModels = loadCustomModels().filter((m) => m.provider !== 'google-cloudcode' && (0, addonSettings_1.isLoopbackApiUrl)(m.apiUrl));
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    models: localModels.map((m) => ({
+                        name: m.name,
+                        version: '1.0',
+                        displayName: m.displayName,
+                        description: m.description,
+                        ...getAdvertisedModelCapabilities(m),
+                        supportedGenerationMethods: ['generateContent', 'countTokens'],
+                    })),
+                }));
+                return;
+            }
             const targetUrl = 'https://generativelanguage.googleapis.com';
             const parsedUrl = new URL(req.url, targetUrl);
             const mdlHeaders = {

@@ -30,5 +30,7 @@ export declare function runCustomModelRequest(res: http.ServerResponse, primary:
     overflowFrom?: string;
     /** The model the request asked for, such as a native picker ID (Diagnostics, #114). */
     requestedModel?: string;
+    /** Block all non-loopback outbound requests when Offline Mode is active. */
+    offlineMode?: boolean;
 }): Promise<void>;
 //# sourceMappingURL=customRequest.d.ts.map

@@ -33,6 +33,8 @@ const storageAPI = {
     testModelGeneration: (model) => electron_1.ipcRenderer.invoke('storage:test-model-generation', model),
     getPresets: () => electron_1.ipcRenderer.invoke('storage:get-provider-presets'),
     discoverModels: (params) => electron_1.ipcRenderer.invoke('storage:discover-models', params),
+    getOfflineMode: () => electron_1.ipcRenderer.invoke('storage:get-offline-mode'),
+    setOfflineMode: (offlineMode) => electron_1.ipcRenderer.invoke('storage:set-offline-mode', { offlineMode }),
 };
 function bootCustomPreload() {
     let modelList = [];
@@ -276,7 +278,10 @@ function bootCustomPreload() {
       .agy-omni-logo{display:inline-block;width:16px;height:16px;border-radius:4px;object-fit:contain;vertical-align:middle;flex-shrink:0;margin-right:6px}
       .agy-omni-quota-card{margin:16px 0;min-width:0}
       .agy-omni-quota-acc{margin-top:10px;border:1px solid var(--agy-border);border-radius:12px;background:var(--agy-card);overflow:hidden}
-      .agy-omni-quota-acc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;background:var(--agy-subtle);border-bottom:1px solid var(--agy-border)}
+      .agy-omni-quota-acc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap;padding:12px 16px;background:var(--agy-subtle);border-bottom:1px solid var(--agy-border);min-width:0}
+      .agy-omni-acc-name{font-size:13px;font-weight:600;color:var(--agy-fg-strong);min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .agy-omni-tier-badge{flex-shrink:0}
+      .agy-omni-badge-ok{color:var(--agy-ok)}.agy-omni-badge-accent{color:var(--agy-accent)}
       .agy-omni-limit-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 16px;border-top:1px solid var(--agy-border)}
       .agy-omni-limit-row:first-of-type{border-top:none}
       .agy-omni-limit-title{font-size:13px;font-weight:500;color:var(--agy-fg-strong)}
@@ -1259,6 +1264,86 @@ function bootCustomPreload() {
         row.append(left, right);
         parent.append(row);
     }
+    function formatOmniAccountName(label, id, maxLen = 28) {
+        const full = String(label || id || 'Gemini Account').trim();
+        if (full.length <= maxLen)
+            return { display: full, full };
+        const at = full.indexOf('@');
+        if (at > 0 && at < full.length - 1) {
+            const domain = full.slice(at);
+            const keepLocal = Math.max(4, maxLen - domain.length - 1);
+            if (keepLocal + 1 + domain.length <= maxLen) {
+                return { display: `${full.slice(0, keepLocal)}…${domain}`, full };
+            }
+        }
+        return { display: `${full.slice(0, Math.max(6, maxLen - 1)).trimEnd()}…`, full };
+    }
+    function normalizeOmniTier(quotaTier, accountTier, fallbackLabel) {
+        const matchExplicit = (value) => {
+            const s = String(value || '').trim().toLowerCase();
+            if (!s)
+                return null;
+            if (s.includes('ultra') || s === 'ai_ultra')
+                return 'Ultra';
+            if (s.includes('pro') || s === 'ai_pro' || s === 'advanced')
+                return 'Pro';
+            if (s.includes('plus'))
+                return 'Plus';
+            if (s.includes('free'))
+                return 'Free';
+            return null;
+        };
+        const explicit = matchExplicit(quotaTier) || matchExplicit(accountTier);
+        if (explicit)
+            return explicit;
+        const raw = String(quotaTier || accountTier || '').trim().toLowerCase();
+        if (raw === 'tier2' || raw === 'tier_2')
+            return 'Ultra';
+        if (raw === 'tier1' || raw === 'tier_1')
+            return matchExplicit(fallbackLabel) || 'Pro';
+        if (raw === 'tier0' || raw === 'tier_0' || raw === 'standard')
+            return 'Free';
+        return matchExplicit(fallbackLabel) || 'Free';
+    }
+    let omniLoginPickerOpen = false;
+    let omniLoginProvider = 'gemini';
+    let omniLoginLabel = '';
+    let omniLoginBusy = false;
+    let omniLoginMsg = '';
+    let omniLoginErr = false;
+    async function runOmniSwarmProviderLogin() {
+        if (omniLoginBusy)
+            return;
+        omniLoginBusy = true;
+        omniLoginMsg = '';
+        omniLoginErr = false;
+        renderOmniSwarmQuota();
+        try {
+            const res = (await electron_1.ipcRenderer.invoke('storage:omniswarm-native-login', {
+                provider: omniLoginProvider,
+                label: omniLoginLabel.trim() || undefined,
+            }));
+            if (res && res.ok) {
+                omniLoginPickerOpen = false;
+                omniLoginLabel = '';
+                omniLoginMsg = `Akun ${omniLoginProvider.toUpperCase()} berhasil terhubung.`;
+                omniLoginErr = false;
+                void refreshOmniSwarmQuota(true);
+            }
+            else {
+                omniLoginMsg = res?.error || 'Login dibatalkan atau gagal.';
+                omniLoginErr = true;
+            }
+        }
+        catch (error) {
+            omniLoginMsg = error instanceof Error ? error.message : 'Gagal menghubungi OmniSwarm.';
+            omniLoginErr = true;
+        }
+        finally {
+            omniLoginBusy = false;
+            renderOmniSwarmQuota();
+        }
+    }
     function populateOmniQuotaContainer(container) {
         const hasOmni = modelList.some(isOmniSwarmModel);
         container.hidden = !hasOmni;
@@ -1278,14 +1363,72 @@ function bootCustomPreload() {
         if (topSynced && !omniQuotaRefreshing) {
             rightCtrl.append(element('span', 'agy-muted', topSynced));
         }
+        const addAccBtn = button(omniLoginPickerOpen ? 'Tutup' : '+ Tambah Akun', () => {
+            omniLoginPickerOpen = !omniLoginPickerOpen;
+            omniLoginMsg = '';
+            renderOmniSwarmQuota();
+        });
+        addAccBtn.disabled = omniLoginBusy;
         const refreshBtn = button(omniQuotaRefreshing ? 'Refreshing…' : 'Refresh', () => {
             void refreshOmniSwarmQuota(true);
         });
         refreshBtn.disabled = omniQuotaRefreshing;
-        rightCtrl.append(refreshBtn);
+        rightCtrl.append(addAccBtn, refreshBtn);
         header.append(titleWrap, rightCtrl);
         const frag = document.createDocumentFragment();
         frag.append(header);
+        if (omniLoginPickerOpen) {
+            const pickerBox = element('div', 'agy-omni-quota-acc');
+            pickerBox.style.display = 'flex';
+            pickerBox.style.flexDirection = 'column';
+            pickerBox.style.gap = '8px';
+            pickerBox.append(element('strong', '', 'Pilih Provider Sebelum Login'));
+            const grid = element('div');
+            grid.style.display = 'grid';
+            grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+            grid.style.gap = '6px';
+            const provDefs = [
+                { id: 'gemini', name: 'Gemini', sub: 'gemini.google.com', color: '#2563EB' },
+                { id: 'openai', name: 'OpenAI', sub: 'chatgpt.com', color: '#10A37F' },
+                { id: 'muse', name: 'Muse.ai', sub: 'muse.ai', color: '#7C3AED' },
+            ];
+            for (const p of provDefs) {
+                const optBtn = button(`${p.name} · ${p.sub}`, () => {
+                    omniLoginProvider = p.id;
+                    renderOmniSwarmQuota();
+                });
+                optBtn.style.borderColor = omniLoginProvider === p.id ? p.color : '';
+                optBtn.style.fontWeight = omniLoginProvider === p.id ? '600' : '400';
+                optBtn.disabled = omniLoginBusy;
+                grid.append(optBtn);
+            }
+            pickerBox.append(grid);
+            const labelInp = document.createElement('input');
+            labelInp.type = 'text';
+            labelInp.className = 'agy-input';
+            labelInp.placeholder = 'Label akun opsional (mis. OpenAI Personal / Muse Utama)';
+            labelInp.value = omniLoginLabel;
+            labelInp.disabled = omniLoginBusy;
+            labelInp.oninput = () => {
+                omniLoginLabel = labelInp.value;
+            };
+            pickerBox.append(labelInp);
+            const actionRow = element('div');
+            actionRow.style.display = 'flex';
+            actionRow.style.justifyContent = 'flex-end';
+            actionRow.style.gap = '6px';
+            const goBtn = button(omniLoginBusy ? `Membuka Browser (${omniLoginProvider.toUpperCase()})…` : `Lanjut Login ${omniLoginProvider.toUpperCase()}`, () => {
+                void runOmniSwarmProviderLogin();
+            });
+            goBtn.classList.add('agy-primary');
+            goBtn.disabled = omniLoginBusy;
+            actionRow.append(goBtn);
+            pickerBox.append(actionRow);
+            frag.append(pickerBox);
+        }
+        if (omniLoginMsg) {
+            frag.append(element('div', omniLoginErr ? 'agy-status agy-error' : 'agy-muted', omniLoginMsg));
+        }
         const snap = omniQuotaSnapshot;
         if (!snap) {
             frag.append(element('div', 'agy-muted', omniQuotaRefreshing ? 'Fetching live OmniSwarm quota…' : 'Click Refresh to check live weekly and five-hour limits.'));
@@ -1300,22 +1443,21 @@ function bootCustomPreload() {
             for (const acc of snap.accounts) {
                 const card = element('div', 'agy-omni-quota-acc');
                 const head = element('div', 'agy-omni-quota-acc-head');
-                const title = element('strong', '', acc.label || acc.id);
-                const badges = element('div');
-                badges.style.display = 'flex';
-                badges.style.gap = '6px';
-                badges.style.alignItems = 'center';
-                const tier = acc.realtime_quota?.subscription_tier || acc.tier;
-                if (tier)
-                    badges.append(element('span', 'agy-pool-badge', tier));
-                const accAge = formatSyncedAgo(acc.realtime_quota?.synced_at);
-                if (accAge) {
-                    badges.append(element('span', 'agy-pool-badge', accAge));
-                }
-                if (acc.cooldown_remaining_secs && acc.cooldown_remaining_secs > 0) {
-                    badges.append(element('span', 'agy-pool-badge agy-pool-disabled', `Cooldown ${acc.cooldown_remaining_secs}s`));
-                }
-                head.append(title, badges);
+                const { display, full } = formatOmniAccountName(acc.label, acc.id);
+                const title = element('strong', 'agy-omni-acc-name', display);
+                if (display !== full)
+                    title.title = full;
+                const prov = String(acc.provider || 'gemini').toLowerCase();
+                const provLabel = prov === 'openai' ? 'OPENAI' : prov === 'muse' ? 'MUSE' : 'GEMINI';
+                const provBadge = element('span', 'agy-pool-badge agy-omni-tier-badge', provLabel);
+                provBadge.style.background = prov === 'openai' ? '#10A37F' : prov === 'muse' ? '#7C3AED' : '#2563EB';
+                provBadge.style.color = '#fff';
+                const tierLabel = normalizeOmniTier(acc.realtime_quota?.subscription_tier, acc.tier, acc.label);
+                const tierTone = tierLabel === 'Pro' || tierLabel === 'Ultra' ? 'ok' : tierLabel === 'Plus' ? 'accent' : 'neutral';
+                const badgeCls = tierTone === 'neutral'
+                    ? 'agy-pool-badge agy-omni-tier-badge'
+                    : `agy-pool-badge agy-omni-badge-${tierTone} agy-omni-tier-badge`;
+                head.append(title, provBadge, element('span', badgeCls, tierLabel));
                 card.append(head);
                 const rq = acc.realtime_quota;
                 const hasWk = typeof rq?.weekly_pct === 'number';
@@ -2196,7 +2338,35 @@ function bootCustomPreload() {
             addModel.id = 'agy-add-model';
             header.append(element('h2', '', 'Custom Models'), addModel);
             const actions = element('div', 'agy-actions');
-            actions.append(button('Discover local', discoverLocal), button('Import', () => openImportExport('import')), button('Export', () => openImportExport('export')), button('Remote gateway', openGateway), button('Diagnostics', openDiagnostics));
+            let offlineEnabled = false;
+            const offlineBtn = button('Offline mode: Off', async () => {
+                const next = !offlineEnabled;
+                const res = await storageAPI.setOfflineMode(next);
+                if (res?.error)
+                    throw new Error(res.error);
+                offlineEnabled = Boolean(res?.offlineMode ?? next);
+                offlineBtn.textContent = offlineEnabled ? 'Offline mode: On (Local only)' : 'Offline mode: Off';
+                offlineBtn.setAttribute('aria-pressed', String(offlineEnabled));
+                const mainStatus = document.getElementById('agy-main-status');
+                if (mainStatus) {
+                    setStatus(mainStatus, offlineEnabled
+                        ? 'Offline Mode enabled — non-loopback cloud requests are blocked; only local models (127.0.0.1 / localhost) are served.'
+                        : 'Offline Mode disabled — cloud and local models are both available.');
+                }
+            });
+            offlineBtn.id = 'agy-offline-mode-toggle';
+            offlineBtn.setAttribute('aria-pressed', 'false');
+            void storageAPI
+                .getOfflineMode()
+                .then((res) => {
+                if (!offlineBtn.isConnected)
+                    return;
+                offlineEnabled = Boolean(res?.offlineMode);
+                offlineBtn.textContent = offlineEnabled ? 'Offline mode: On (Local only)' : 'Offline mode: Off';
+                offlineBtn.setAttribute('aria-pressed', String(offlineEnabled));
+            })
+                .catch(() => { });
+            actions.append(button('Discover local', discoverLocal), offlineBtn, button('Import', () => openImportExport('import')), button('Export', () => openImportExport('export')), button('Remote gateway', openGateway), button('Diagnostics', openDiagnostics));
             const search = field(section, 'Search models', 'agy-model-search', searchTerm, 'search');
             search.placeholder = 'Search by name, model ID or provider';
             search.addEventListener('input', () => {

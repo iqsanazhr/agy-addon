@@ -128,10 +128,10 @@ function watchPatchedArchive(options) {
         options.notify(exports.PATCH_LOST_TITLE, exports.PATCH_LOST_BODY);
     }, options.intervalMs ?? 5 * 60000);
 }
-/** Starts the watch for this Linux app's own app.asar. */
+/** Starts the watch for this app's own app.asar across Windows, macOS, and Linux. */
 function startPatchWatch() {
     const resources = process.resourcesPath;
-    if (process.platform !== 'linux' || !resources)
+    if (!resources)
         return;
     // original-fs reads the file on disk; Electron's fs would read the archive it already opened.
     // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires

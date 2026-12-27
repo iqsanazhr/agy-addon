@@ -107,6 +107,7 @@ interface OmniSwarmRealtimeQuota {
 }
 interface OmniSwarmQuotaAccount {
   id: string;
+  provider?: string;
   label?: string;
   tier?: string;
   enabled?: boolean;
@@ -1647,6 +1648,43 @@ function bootCustomPreload(): void {
     if (raw === 'tier0' || raw === 'tier_0' || raw === 'standard') return 'Free';
     return matchExplicit(fallbackLabel) || 'Free';
   }
+  let omniLoginPickerOpen = false;
+  let omniLoginProvider: 'gemini' | 'openai' | 'muse' = 'gemini';
+  let omniLoginLabel = '';
+  let omniLoginBusy = false;
+  let omniLoginMsg = '';
+  let omniLoginErr = false;
+
+  async function runOmniSwarmProviderLogin(): Promise<void> {
+    if (omniLoginBusy) return;
+    omniLoginBusy = true;
+    omniLoginMsg = '';
+    omniLoginErr = false;
+    renderOmniSwarmQuota();
+    try {
+      const res = (await ipcRenderer.invoke('storage:omniswarm-native-login', {
+        provider: omniLoginProvider,
+        label: omniLoginLabel.trim() || undefined,
+      })) as { ok?: boolean; error?: string; provider?: string };
+      if (res && res.ok) {
+        omniLoginPickerOpen = false;
+        omniLoginLabel = '';
+        omniLoginMsg = `Akun ${omniLoginProvider.toUpperCase()} berhasil terhubung.`;
+        omniLoginErr = false;
+        void refreshOmniSwarmQuota(true);
+      } else {
+        omniLoginMsg = res?.error || 'Login dibatalkan atau gagal.';
+        omniLoginErr = true;
+      }
+    } catch (error) {
+      omniLoginMsg = error instanceof Error ? error.message : 'Gagal menghubungi OmniSwarm.';
+      omniLoginErr = true;
+    } finally {
+      omniLoginBusy = false;
+      renderOmniSwarmQuota();
+    }
+  }
+
   function populateOmniQuotaContainer(container: HTMLElement): void {
     const hasOmni = modelList.some(isOmniSwarmModel);
     container.hidden = !hasOmni;
@@ -1665,14 +1703,76 @@ function bootCustomPreload(): void {
     if (topSynced && !omniQuotaRefreshing) {
       rightCtrl.append(element('span', 'agy-muted', topSynced));
     }
+    const addAccBtn = button(omniLoginPickerOpen ? 'Tutup' : '+ Tambah Akun', () => {
+      omniLoginPickerOpen = !omniLoginPickerOpen;
+      omniLoginMsg = '';
+      renderOmniSwarmQuota();
+    });
+    addAccBtn.disabled = omniLoginBusy;
     const refreshBtn = button(omniQuotaRefreshing ? 'Refreshing…' : 'Refresh', () => {
       void refreshOmniSwarmQuota(true);
     });
     refreshBtn.disabled = omniQuotaRefreshing;
-    rightCtrl.append(refreshBtn);
+    rightCtrl.append(addAccBtn, refreshBtn);
     header.append(titleWrap, rightCtrl);
     const frag = document.createDocumentFragment();
     frag.append(header);
+
+    if (omniLoginPickerOpen) {
+      const pickerBox = element('div', 'agy-omni-quota-acc');
+      pickerBox.style.display = 'flex';
+      pickerBox.style.flexDirection = 'column';
+      pickerBox.style.gap = '8px';
+      pickerBox.append(element('strong', '', 'Pilih Provider Sebelum Login'));
+      const grid = element('div');
+      grid.style.display = 'grid';
+      grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+      grid.style.gap = '6px';
+      const provDefs: Array<{ id: 'gemini' | 'openai' | 'muse'; name: string; sub: string; color: string }> = [
+        { id: 'gemini', name: 'Gemini', sub: 'gemini.google.com', color: '#2563EB' },
+        { id: 'openai', name: 'OpenAI', sub: 'chatgpt.com', color: '#10A37F' },
+        { id: 'muse', name: 'Muse.ai', sub: 'muse.ai', color: '#7C3AED' },
+      ];
+      for (const p of provDefs) {
+        const optBtn = button(`${p.name} · ${p.sub}`, () => {
+          omniLoginProvider = p.id;
+          renderOmniSwarmQuota();
+        });
+        optBtn.style.borderColor = omniLoginProvider === p.id ? p.color : '';
+        optBtn.style.fontWeight = omniLoginProvider === p.id ? '600' : '400';
+        optBtn.disabled = omniLoginBusy;
+        grid.append(optBtn);
+      }
+      pickerBox.append(grid);
+      const labelInp = document.createElement('input');
+      labelInp.type = 'text';
+      labelInp.className = 'agy-input';
+      labelInp.placeholder = 'Label akun opsional (mis. OpenAI Personal / Muse Utama)';
+      labelInp.value = omniLoginLabel;
+      labelInp.disabled = omniLoginBusy;
+      labelInp.oninput = () => {
+        omniLoginLabel = labelInp.value;
+      };
+      pickerBox.append(labelInp);
+      const actionRow = element('div');
+      actionRow.style.display = 'flex';
+      actionRow.style.justifyContent = 'flex-end';
+      actionRow.style.gap = '6px';
+      const goBtn = button(
+        omniLoginBusy ? `Membuka Browser (${omniLoginProvider.toUpperCase()})…` : `Lanjut Login ${omniLoginProvider.toUpperCase()}`,
+        () => {
+          void runOmniSwarmProviderLogin();
+        },
+      );
+      goBtn.classList.add('agy-primary');
+      goBtn.disabled = omniLoginBusy;
+      actionRow.append(goBtn);
+      pickerBox.append(actionRow);
+      frag.append(pickerBox);
+    }
+    if (omniLoginMsg) {
+      frag.append(element('div', omniLoginErr ? 'agy-status agy-error' : 'agy-muted', omniLoginMsg));
+    }
     const snap = omniQuotaSnapshot;
     if (!snap) {
       frag.append(element('div', 'agy-muted', omniQuotaRefreshing ? 'Fetching live OmniSwarm quota…' : 'Click Refresh to check live weekly and five-hour limits.'));
@@ -1687,13 +1787,18 @@ function bootCustomPreload(): void {
         const { display, full } = formatOmniAccountName(acc.label, acc.id);
         const title = element('strong', 'agy-omni-acc-name', display);
         if (display !== full) title.title = full;
+        const prov = String(acc.provider || 'gemini').toLowerCase();
+        const provLabel = prov === 'openai' ? 'OPENAI' : prov === 'muse' ? 'MUSE' : 'GEMINI';
+        const provBadge = element('span', 'agy-pool-badge agy-omni-tier-badge', provLabel);
+        provBadge.style.background = prov === 'openai' ? '#10A37F' : prov === 'muse' ? '#7C3AED' : '#2563EB';
+        provBadge.style.color = '#fff';
         const tierLabel = normalizeOmniTier(acc.realtime_quota?.subscription_tier, acc.tier, acc.label);
         const tierTone = tierLabel === 'Pro' || tierLabel === 'Ultra' ? 'ok' : tierLabel === 'Plus' ? 'accent' : 'neutral';
         const badgeCls =
           tierTone === 'neutral'
             ? 'agy-pool-badge agy-omni-tier-badge'
             : `agy-pool-badge agy-omni-badge-${tierTone} agy-omni-tier-badge`;
-        head.append(title, element('span', badgeCls, tierLabel));
+        head.append(title, provBadge, element('span', badgeCls, tierLabel));
         card.append(head);
         const rq = acc.realtime_quota;
         const hasWk = typeof rq?.weekly_pct === 'number';

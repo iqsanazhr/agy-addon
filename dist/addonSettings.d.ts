@@ -21,7 +21,15 @@ export interface AddonSettings {
     modelAliases: Record<string, string>;
     /** Saved name or `@` alias that takes native generation requests after a Google quota error. */
     nativeOverflowModel?: string;
+    /** Block all non-loopback outbound requests (Google Cloud Code & cloud APIs) for local-only models. */
+    offlineMode?: boolean;
+    /** Prevent vendor electron-updater from silently overwriting the patched app.asar (default true). */
+    blockAutoUpdate?: boolean;
 }
+/** True when a hostname points strictly to the local loopback interface. */
+export declare function isLoopbackHostname(hostname: string): boolean;
+/** True when a configured API URL targets a local loopback server (e.g. Ollama, LM Studio, llama.cpp). */
+export declare function isLoopbackApiUrl(rawUrl?: string): boolean;
 /** `@` followed by a letter or digit, then letters, digits, `.`, `_` or `-`. */
 export declare const MODEL_ALIAS: RegExp;
 interface SettingsReader {
