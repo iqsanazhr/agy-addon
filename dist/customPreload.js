@@ -7,7 +7,8 @@ const isOmniSwarmLabel = (text) => /omniswarm/i.test(text);
 const isChatGptLabel = (text) => /\b(?:gpt(?:[- ]?\d|\b)|chatgpt|openai|codex)\b/i.test(text);
 const isMuseLabel = (text) => /\b(?:muse(?:[- ]?\d|\b)|meta[- ]?hatch|atlas)\b/i.test(text);
 const CHATGPT_LOGO_PATH_D = 'M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.493zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.896zm16.597 3.855l-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023l-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365l2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z';
-const MUSE_LOGO_PATH_D = 'M12 2.2l1.85 5.65c.46 1.4 1.56 2.5 2.96 2.96L22.46 12.66l-5.65 1.85a4.6 4.6 0 0 0-2.96 2.96L12 23.12l-1.85-5.65a4.6 4.6 0 0 0-2.96-2.96L1.54 12.66l5.65-1.85a4.6 4.6 0 0 0 2.96-2.96L12 2.2z';
+const GEMINI_LOGO_PATH_D = 'M12 1.5c.8 6.2 4.3 9.7 10.5 10.5-6.2.8-9.7 4.3-10.5 10.5-.8-6.2-4.3-9.7-10.5-10.5 6.2-.8 9.7-4.3 10.5-10.5z';
+const MUSE_LOGO_PATH_D = 'M9.5 2.5L11.4 8l5.5 1.9L11.4 11.8 9.5 17.3 7.6 11.8 2.1 9.9 7.6 8 9.5 2.5zM18.5 13l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z';
 function createProviderSvgLogo(pathD, fill, attrName, cls, size = 15) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
@@ -29,6 +30,7 @@ function createProviderSvgLogo(pathD, fill, attrName, cls, size = 15) {
     svg.appendChild(pathEl);
     return svg;
 }
+const createGeminiLogo = (size = 15) => createProviderSvgLogo(GEMINI_LOGO_PATH_D, '#2563EB', 'data-agy-gemini-logo', 'agy-gemini-logo', size);
 const createChatGptLogo = (size = 15) => createProviderSvgLogo(CHATGPT_LOGO_PATH_D, 'currentColor', 'data-agy-chatgpt-logo', 'agy-chatgpt-logo', size);
 const createMuseLogo = (size = 15) => createProviderSvgLogo(MUSE_LOGO_PATH_D, '#7C3AED', 'data-agy-muse-logo', 'agy-muse-logo', size);
 const isOmniSwarmModel = (model) => {
@@ -1415,15 +1417,32 @@ function bootCustomPreload() {
             grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
             grid.style.gap = '6px';
             const provDefs = [
-                { id: 'gemini', name: 'Gemini', sub: 'gemini.google.com', color: '#2563EB' },
-                { id: 'openai', name: 'OpenAI', sub: 'chatgpt.com', color: '#10A37F' },
-                { id: 'muse', name: 'Muse.ai', sub: 'muse.ai', color: '#7C3AED' },
+                { id: 'gemini', name: 'Gemini', color: '#2563EB', makeLogo: () => createGeminiLogo(15) },
+                {
+                    id: 'openai',
+                    name: 'OpenAI',
+                    color: '#10A37F',
+                    makeLogo: () => {
+                        const icon = createChatGptLogo(15);
+                        icon.setAttribute('fill', '#10A37F');
+                        return icon;
+                    },
+                },
+                { id: 'muse', name: 'Muse', color: '#7C3AED', makeLogo: () => createMuseLogo(15) },
             ];
             for (const p of provDefs) {
-                const optBtn = button(`${p.name} · ${p.sub}`, () => {
+                const optBtn = button('', () => {
                     omniLoginProvider = p.id;
                     renderOmniSwarmQuota();
                 });
+                optBtn.dataset.agyNoAutoLogo = '1';
+                optBtn.style.display = 'inline-flex';
+                optBtn.style.alignItems = 'center';
+                optBtn.style.justifyContent = 'center';
+                optBtn.style.gap = '6px';
+                const logo = p.makeLogo();
+                logo.style.marginRight = '0';
+                optBtn.append(logo, element('span', '', p.name));
                 optBtn.style.borderColor = omniLoginProvider === p.id ? p.color : '';
                 optBtn.style.fontWeight = omniLoginProvider === p.id ? '600' : '400';
                 optBtn.disabled = omniLoginBusy;
@@ -2539,22 +2558,20 @@ function bootCustomPreload() {
         };
         const decorateOmniSwarmLogos = () => {
             for (const node of items()) {
+                if (node.closest('#agy-modal-overlay, #agy-custom-models-section, #agy-omni-system-panel, [data-agy-no-auto-logo="1"]'))
+                    continue;
+                if (node.querySelector('[data-agy-chatgpt-logo="1"], [data-agy-muse-logo="1"], [data-agy-gemini-logo="1"], [data-agy-omni-logo="1"]'))
+                    continue;
                 const label = node.textContent || '';
                 if (isChatGptLabel(label)) {
-                    if (node.querySelector('[data-agy-chatgpt-logo="1"]'))
-                        continue;
                     const target = Array.from(node.querySelectorAll('span,div')).find((el) => !el.children.length && isChatGptLabel(el.textContent || '')) || node;
                     target.insertAdjacentElement(target === node ? 'afterbegin' : 'beforebegin', createChatGptLogo(15));
                 }
                 else if (isMuseLabel(label)) {
-                    if (node.querySelector('[data-agy-muse-logo="1"]'))
-                        continue;
                     const target = Array.from(node.querySelectorAll('span,div')).find((el) => !el.children.length && isMuseLabel(el.textContent || '')) || node;
                     target.insertAdjacentElement(target === node ? 'afterbegin' : 'beforebegin', createMuseLogo(15));
                 }
                 else if (isOmniSwarmLabel(label)) {
-                    if (node.querySelector('[data-agy-omni-logo="1"]'))
-                        continue;
                     const target = Array.from(node.querySelectorAll('span,div')).find((el) => !el.children.length && isOmniSwarmLabel(el.textContent || '')) || node;
                     target.insertAdjacentElement(target === node ? 'afterbegin' : 'beforebegin', createOmniSwarmLogo(16));
                 }
@@ -2626,7 +2643,9 @@ function bootCustomPreload() {
     function decorateComposerOmniSwarmLogos() {
         const buttons = document.querySelectorAll('button,[role="button"],[aria-haspopup="menu"],[aria-haspopup="listbox"]');
         for (const btn of buttons) {
-            if (btn.closest('#agy-custom-models-section,#agy-modal-overlay,[role="menu"],[role="listbox"]'))
+            if (btn.closest('#agy-custom-models-section,#agy-modal-overlay,#agy-omni-system-panel,[data-agy-no-auto-logo="1"],[role="menu"],[role="listbox"]'))
+                continue;
+            if (btn.querySelector('[data-agy-chatgpt-logo="1"]:not([data-agy-chatgpt-composer-logo="1"]),[data-agy-muse-logo="1"]:not([data-agy-muse-composer-logo="1"]),[data-agy-gemini-logo="1"],[data-agy-omni-logo="1"]:not([data-agy-omni-composer-logo="1"])'))
                 continue;
             const label = (btn.textContent || '').trim();
             const existingOmni = btn.querySelector('img[data-agy-omni-composer-logo="1"]');
