@@ -196,7 +196,7 @@ export function createModelActions(
           ? (payload as { provider?: unknown; label?: unknown })
           : {};
       const rawProv = typeof opts.provider === 'string' ? opts.provider.trim().toLowerCase() : 'gemini';
-      const provider = rawProv === 'openai' || rawProv === 'muse' ? rawProv : 'gemini';
+      const provider = rawProv === 'openai' || rawProv === 'claude' || rawProv === 'muse' ? rawProv : 'gemini';
       const label = typeof opts.label === 'string' ? opts.label.trim() : '';
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 310000);
